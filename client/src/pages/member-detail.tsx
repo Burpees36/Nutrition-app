@@ -143,29 +143,37 @@ export default function MemberDetail() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3 flex-wrap">
-        <Link href="/members">
-          <Button size="icon" variant="ghost" data-testid="button-back-members">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10">
-            <span className="text-base font-bold text-primary">
-              {participant.name
-                .split(" ")
-                .map((n) => n[0])
-                .join("")
-                .toUpperCase()}
-            </span>
-          </div>
-          <div>
-            <h1 className="text-xl font-bold" data-testid="text-member-name">
-              {participant.name}
-            </h1>
-            <p className="text-xs text-muted-foreground">{participant.email}</p>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-3 flex-wrap">
+          <Link href="/members">
+            <Button size="icon" variant="ghost" data-testid="button-back-members">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10">
+              <span className="text-base font-bold text-primary">
+                {participant.name
+                  .split(" ")
+                  .map((n) => n[0])
+                  .join("")
+                  .toUpperCase()}
+              </span>
+            </div>
+            <div>
+              <h1 className="text-xl font-bold" data-testid="text-member-name">
+                {participant.name}
+              </h1>
+              <p className="text-xs text-muted-foreground">{participant.email}</p>
+            </div>
           </div>
         </div>
+        <Link href={`/messages/${participant.id}`}>
+          <Button variant="outline" data-testid="button-message-member">
+            <MessageCircle className="h-4 w-4 mr-2" />
+            Message
+          </Button>
+        </Link>
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">

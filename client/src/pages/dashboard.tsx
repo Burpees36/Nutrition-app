@@ -19,11 +19,6 @@ import {
   LineChart,
   Line,
   Legend,
-  RadarChart,
-  PolarGrid,
-  PolarAngleAxis,
-  PolarRadiusAxis,
-  Radar,
 } from "recharts";
 import type { Participant, WeeklyCheckin } from "@shared/schema";
 
@@ -149,7 +144,6 @@ export default function Dashboard() {
   const ageData = getAgeDistribution(myParticipants);
   const weeklyTrends = getWeeklyTrends(myCheckins);
   const adherenceData = getAdherenceDistribution(myCheckins, currentWeek);
-  const radarData = getBaselineRadar(myParticipants);
   const weightTrends = getWeightTrends(myParticipants, myCheckins);
 
   if (!isOwner) {
@@ -446,26 +440,27 @@ export default function Dashboard() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-            <CardTitle className="text-sm font-medium">Baseline Averages</CardTitle>
+            <CardTitle className="text-sm font-medium">Baseline vs Current Averages</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <RadarChart data={radarData} cx="50%" cy="50%" outerRadius="70%">
-                  <PolarGrid stroke="hsl(var(--border))" />
-                  <PolarAngleAxis
-                    dataKey="metric"
-                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                <BarChart data={getBaselineVsCurrentData(myParticipants, myCheckins)}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="metric" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
+                  <YAxis domain={[0, 10]} tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }} />
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: "6px",
+                      border: "1px solid hsl(var(--border))",
+                      background: "hsl(var(--card))",
+                      color: "hsl(var(--card-foreground))",
+                    }}
                   />
-                  <PolarRadiusAxis domain={[0, 10]} tick={{ fontSize: 10 }} />
-                  <Radar
-                    name="Average"
-                    dataKey="value"
-                    stroke={CHART_COLORS[0]}
-                    fill={CHART_COLORS[0]}
-                    fillOpacity={0.25}
-                  />
-                </RadarChart>
+                  <Legend />
+                  <Bar dataKey="baseline" fill={CHART_COLORS[1]} radius={[4, 4, 0, 0]} name="Baseline" />
+                  <Bar dataKey="current" fill={CHART_COLORS[0]} radius={[4, 4, 0, 0]} name="Latest Week" />
+                </BarChart>
               </ResponsiveContainer>
             </div>
           </CardContent>
@@ -637,14 +632,28 @@ function getAdherenceDistribution(checkins: WeeklyCheckin[], currentWeek: number
   return Object.entries(counts).map(([name, value]) => ({ name, value }));
 }
 
-function getBaselineRadar(participants: Participant[]) {
+function getBaselineVsCurrentData(participants: Participant[], checkins: WeeklyCheckin[]) {
   if (!participants.length) return [];
   const avg = (arr: number[]) => +(arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1);
+
+  const baselineSleep = avg(participants.map((p) => p.sleepQuality));
+  const baselineEnergy = avg(participants.map((p) => p.energyLevel));
+  const baselineStress = avg(participants.map((p) => p.dailyStress));
+  const baselineNutrition = avg(participants.map((p) => p.nutritionConfidence));
+
+  const maxWeek = checkins.length > 0 ? Math.max(...checkins.map((c) => c.weekNumber)) : 0;
+  const latestCheckins = checkins.filter((c) => c.weekNumber === maxWeek);
+
+  const currentSleep = latestCheckins.length > 0 ? avg(latestCheckins.map((c) => c.sleepQuality)) : baselineSleep;
+  const currentEnergy = latestCheckins.length > 0 ? avg(latestCheckins.map((c) => c.energy)) : baselineEnergy;
+  const currentStress = latestCheckins.length > 0 ? avg(latestCheckins.map((c) => c.stress)) : baselineStress;
+  const currentNutrition = baselineNutrition;
+
   return [
-    { metric: "Sleep", value: avg(participants.map((p) => p.sleepQuality)) },
-    { metric: "Energy", value: avg(participants.map((p) => p.energyLevel)) },
-    { metric: "Stress", value: avg(participants.map((p) => p.dailyStress)) },
-    { metric: "Nutrition", value: avg(participants.map((p) => p.nutritionConfidence)) },
+    { metric: "Sleep", baseline: baselineSleep, current: currentSleep },
+    { metric: "Energy", baseline: baselineEnergy, current: currentEnergy },
+    { metric: "Stress", baseline: baselineStress, current: currentStress },
+    { metric: "Nutrition", baseline: baselineNutrition, current: currentNutrition },
   ];
 }
 

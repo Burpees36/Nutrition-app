@@ -358,6 +358,25 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/messages/threads", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const email = req.user.claims.email;
+      const user = email ? await storage.getUserByEmail(email) : undefined;
+      if (user?.role !== "owner") {
+        return res.status(403).json({ message: "Only coaches can view all threads" });
+      }
+      const challenge = await storage.getChallengeByOwner(userId);
+      if (!challenge) {
+        return res.status(404).json({ message: "No challenge found" });
+      }
+      const allMessages = await storage.getMessagesByChallengeId(challenge.id);
+      res.json(allMessages);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch message threads" });
+    }
+  });
+
   app.get("/api/messages/:participantId", isAuthenticated, async (req: any, res) => {
     try {
       const participantId = parseInt(req.params.participantId);

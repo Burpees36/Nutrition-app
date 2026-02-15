@@ -32,6 +32,7 @@ export interface IStorage {
   createCheckin(data: InsertWeeklyCheckin): Promise<WeeklyCheckin>;
   getAttentionNeeded(challengeId?: number): Promise<(Participant & { reason: string; lastCheckinWeek: number | null; trend: string })[]>;
   getMessagesByParticipant(participantId: number): Promise<Message[]>;
+  getMessagesByChallengeId(challengeId: number): Promise<(Message & { participantName: string })[]>;
   createMessage(data: InsertMessage): Promise<Message>;
   markMessagesRead(participantId: number, fromCoach: number): Promise<void>;
   getUnreadMessageCount(participantId: number, fromCoach: number): Promise<number>;
@@ -185,6 +186,25 @@ export class DatabaseStorage implements IStorage {
       .from(messages)
       .where(eq(messages.participantId, participantId))
       .orderBy(messages.createdAt);
+  }
+
+  async getMessagesByChallengeId(challengeId: number): Promise<(Message & { participantName: string })[]> {
+    const result = await db
+      .select({
+        id: messages.id,
+        senderUserId: messages.senderUserId,
+        participantId: messages.participantId,
+        body: messages.body,
+        fromCoach: messages.fromCoach,
+        read: messages.read,
+        createdAt: messages.createdAt,
+        participantName: participants.name,
+      })
+      .from(messages)
+      .innerJoin(participants, eq(messages.participantId, participants.id))
+      .where(eq(participants.challengeId, challengeId))
+      .orderBy(messages.createdAt);
+    return result;
   }
 
   async createMessage(data: InsertMessage): Promise<Message> {

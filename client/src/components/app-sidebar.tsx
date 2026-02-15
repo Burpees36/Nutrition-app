@@ -18,6 +18,7 @@ import {
 const coachNavItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "Members", url: "/members", icon: Users },
+  { title: "Messages", url: "/messages", icon: MessageCircle },
   { title: "Register", url: "/register", icon: UserPlus },
   { title: "Weekly Check-In", url: "/checkin", icon: ClipboardCheck },
 ];
