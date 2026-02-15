@@ -3,20 +3,32 @@ import { db } from "./db";
 import {
   participants,
   weeklyCheckins,
+  messages,
+  users,
   type Participant,
   type InsertParticipant,
   type WeeklyCheckin,
   type InsertWeeklyCheckin,
+  type Message,
+  type InsertMessage,
+  type User,
 } from "@shared/schema";
 
 export interface IStorage {
   getParticipants(): Promise<Participant[]>;
   getParticipant(id: number): Promise<Participant | undefined>;
+  getParticipantByEmail(email: string): Promise<Participant | undefined>;
   createParticipant(data: InsertParticipant): Promise<Participant>;
   getCheckins(): Promise<WeeklyCheckin[]>;
   getCheckinsByParticipant(participantId: number): Promise<WeeklyCheckin[]>;
   createCheckin(data: InsertWeeklyCheckin): Promise<WeeklyCheckin>;
   getAttentionNeeded(): Promise<(Participant & { reason: string; lastCheckinWeek: number | null; trend: string })[]>;
+  getMessagesByParticipant(participantId: number): Promise<Message[]>;
+  createMessage(data: InsertMessage): Promise<Message>;
+  markMessagesRead(participantId: number, fromCoach: number): Promise<void>;
+  getUnreadMessageCount(participantId: number, fromCoach: number): Promise<number>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  updateUserRole(userId: string, role: string): Promise<User>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -26,6 +38,11 @@ export class DatabaseStorage implements IStorage {
 
   async getParticipant(id: number): Promise<Participant | undefined> {
     const [result] = await db.select().from(participants).where(eq(participants.id, id));
+    return result;
+  }
+
+  async getParticipantByEmail(email: string): Promise<Participant | undefined> {
+    const [result] = await db.select().from(participants).where(eq(participants.email, email));
     return result;
   }
 
@@ -116,6 +133,54 @@ export class DatabaseStorage implements IStorage {
     }
 
     return results;
+  }
+
+  async getMessagesByParticipant(participantId: number): Promise<Message[]> {
+    return db
+      .select()
+      .from(messages)
+      .where(eq(messages.participantId, participantId))
+      .orderBy(messages.createdAt);
+  }
+
+  async createMessage(data: InsertMessage): Promise<Message> {
+    const [result] = await db.insert(messages).values(data).returning();
+    return result;
+  }
+
+  async markMessagesRead(participantId: number, fromCoach: number): Promise<void> {
+    await db
+      .update(messages)
+      .set({ read: 1 })
+      .where(and(eq(messages.participantId, participantId), eq(messages.fromCoach, fromCoach)));
+  }
+
+  async getUnreadMessageCount(participantId: number, fromCoach: number): Promise<number> {
+    const result = await db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.participantId, participantId),
+          eq(messages.fromCoach, fromCoach),
+          eq(messages.read, 0)
+        )
+      );
+    return result.length;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [result] = await db.select().from(users).where(eq(users.email, email));
+    return result;
+  }
+
+  async updateUserRole(userId: string, role: string): Promise<User> {
+    const [result] = await db
+      .update(users)
+      .set({ role, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning();
+    return result;
   }
 }
 

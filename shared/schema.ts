@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { pgTable, text, varchar, integer, real, timestamp, serial } from "drizzle-orm/pg-core";
+
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -54,9 +55,27 @@ export const insertWeeklyCheckinSchema = createInsertSchema(weeklyCheckins).omit
   createdAt: true,
 });
 
+export const messages = pgTable("messages", {
+  id: serial("id").primaryKey(),
+  senderUserId: varchar("sender_user_id").notNull(),
+  participantId: integer("participant_id").notNull().references(() => participants.id),
+  body: text("body").notNull(),
+  fromCoach: integer("from_coach").notNull().default(1),
+  read: integer("read").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertMessageSchema = createInsertSchema(messages).omit({
+  id: true,
+  createdAt: true,
+});
+
 export type InsertParticipant = z.infer<typeof insertParticipantSchema>;
 export type Participant = typeof participants.$inferSelect;
 export type InsertWeeklyCheckin = z.infer<typeof insertWeeklyCheckinSchema>;
 export type WeeklyCheckin = typeof weeklyCheckins.$inferSelect;
+export type Message = typeof messages.$inferSelect;
+export type InsertMessage = z.infer<typeof insertMessageSchema>;
 
+export * from "./models/auth";
 export { z };
