@@ -15,7 +15,7 @@ export default function Landing() {
         <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary">
-              <span className="text-sm font-bold text-primary-foreground">417</span>
+              <Activity className="h-4 w-4 text-primary-foreground" />
             </div>
             <span className="font-semibold text-sm">Nutrition Challenge</span>
           </div>
@@ -34,7 +34,7 @@ export default function Landing() {
                 <span className="text-primary"> Nutrition Journey</span>
               </h1>
               <p className="text-lg text-muted-foreground max-w-md">
-                The 417 CrossFit nutrition challenge platform. Coaches track progress, members check in weekly, and everyone levels up together.
+                Your gym's nutrition challenge platform. Coaches track progress, members check in weekly, and everyone levels up together.
               </p>
               <div className="flex gap-3 flex-wrap">
                 <a href="/api/login">
@@ -49,7 +49,7 @@ export default function Landing() {
                   <Shield className="h-3 w-3" /> Secure login
                 </span>
                 <span className="flex items-center gap-1">
-                  <Heart className="h-3 w-3" /> Built for CrossFit
+                  <Heart className="h-3 w-3" /> Built for Fitness
                 </span>
               </div>
             </div>
@@ -123,7 +123,7 @@ export default function Landing() {
 
       <footer className="border-t py-6">
         <div className="max-w-6xl mx-auto px-6 text-center text-xs text-muted-foreground">
-          417 Nutrition Challenge
+          Nutrition Challenge
         </div>
       </footer>
     </div>

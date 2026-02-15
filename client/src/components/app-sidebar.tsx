@@ -1,4 +1,4 @@
-import { LayoutDashboard, Users, UserPlus, ClipboardCheck, MessageCircle } from "lucide-react";
+import { LayoutDashboard, Users, UserPlus, ClipboardCheck, MessageCircle, Activity } from "lucide-react";
 import { useLocation, Link } from "wouter";
 import {
   Sidebar,
@@ -50,7 +50,7 @@ export function AppSidebar({ isOwner, participantId }: AppSidebarProps) {
       <SidebarHeader className="p-4">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary">
-            <span className="text-sm font-bold text-primary-foreground">417</span>
+            <Activity className="h-4 w-4 text-primary-foreground" />
           </div>
           <div>
             <h2 className="text-sm font-semibold leading-tight" data-testid="text-app-title">Nutrition Challenge</h2>

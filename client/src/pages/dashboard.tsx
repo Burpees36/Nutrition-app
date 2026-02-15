@@ -274,7 +274,7 @@ export default function Dashboard() {
       <div>
         <h1 className="text-2xl font-bold" data-testid="text-dashboard-title">Dashboard</h1>
         <p className="text-sm text-muted-foreground">
-          417 Nutrition Challenge overview
+          Nutrition Challenge overview
         </p>
       </div>
 

@@ -61,7 +61,7 @@ export default function Register() {
       email: "",
       ageRange: "25-34",
       gender: "Male",
-      baselineWeight: 0,
+      baselineWeight: undefined as unknown as number,
       baselineRestingHr: null,
       classesPerWeek: "2-3",
       sleepDuration: "7-8",
@@ -103,7 +103,7 @@ export default function Register() {
           Register Participant
         </h1>
         <p className="text-sm text-muted-foreground">
-          417 Nutrition Challenge intake form
+          Nutrition challenge intake form
         </p>
       </div>
 
@@ -220,8 +220,11 @@ export default function Register() {
                           type="number"
                           step="0.1"
                           placeholder="175"
-                          {...field}
-                          onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
+                          value={field.value === undefined || field.value === null ? "" : field.value}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            field.onChange(val === "" ? undefined : parseFloat(val));
+                          }}
                           data-testid="input-weight"
                         />
                       </FormControl>

@@ -5,6 +5,7 @@ import { useLocation } from "wouter";
 import { insertWeeklyCheckinSchema, type InsertWeeklyCheckin, type Participant } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useMe } from "@/hooks/use-me";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { ClipboardCheck, Loader2 } from "lucide-react";
 import { z } from "zod";
+import { useEffect } from "react";
 
 const formSchema = insertWeeklyCheckinSchema.extend({
   participantId: z.coerce.number().min(1, "Select a participant"),
@@ -46,9 +48,11 @@ const formSchema = insertWeeklyCheckinSchema.extend({
 export default function Checkin() {
   const { toast } = useToast();
   const [, navigate] = useLocation();
+  const { isOwner, participantId: myParticipantId } = useMe();
 
   const { data: participants, isLoading } = useQuery<Participant[]>({
     queryKey: ["/api/participants"],
+    enabled: isOwner,
   });
 
   const form = useForm<InsertWeeklyCheckin>({
@@ -59,7 +63,7 @@ export default function Checkin() {
       nutritionDescription: "",
       winsAndStruggles: "",
       coachQuestions: "",
-      bodyweight: 0,
+      bodyweight: undefined as unknown as number,
       restingHr: null,
       energy: 5,
       sleepQuality: 5,
@@ -70,6 +74,12 @@ export default function Checkin() {
       nutritionAdherence: "Most days",
     },
   });
+
+  useEffect(() => {
+    if (!isOwner && myParticipantId) {
+      form.setValue("participantId", myParticipantId);
+    }
+  }, [isOwner, myParticipantId, form]);
 
   const mutation = useMutation({
     mutationFn: async (data: InsertWeeklyCheckin) => {
@@ -118,37 +128,41 @@ export default function Checkin() {
         >
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium">Participant & Week</CardTitle>
+              <CardTitle className="text-sm font-medium">
+                {isOwner ? "Participant & Week" : "Week"}
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <FormField
-                  control={form.control}
-                  name="participantId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Participant</FormLabel>
-                      <Select
-                        onValueChange={(v) => field.onChange(parseInt(v))}
-                        value={field.value ? String(field.value) : undefined}
-                      >
-                        <FormControl>
-                          <SelectTrigger data-testid="select-participant">
-                            <SelectValue placeholder="Select participant" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {participants?.map((p) => (
-                            <SelectItem key={p.id} value={String(p.id)}>
-                              {p.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+              <div className={`grid grid-cols-1 ${isOwner ? "sm:grid-cols-2" : ""} gap-4`}>
+                {isOwner && (
+                  <FormField
+                    control={form.control}
+                    name="participantId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Participant</FormLabel>
+                        <Select
+                          onValueChange={(v) => field.onChange(parseInt(v))}
+                          value={field.value ? String(field.value) : undefined}
+                        >
+                          <FormControl>
+                            <SelectTrigger data-testid="select-participant">
+                              <SelectValue placeholder="Select participant" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {participants?.map((p) => (
+                              <SelectItem key={p.id} value={String(p.id)}>
+                                {p.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
                 <FormField
                   control={form.control}
                   name="weekNumber"
@@ -258,8 +272,11 @@ export default function Checkin() {
                           type="number"
                           step="0.1"
                           placeholder="175"
-                          {...field}
-                          onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
+                          value={field.value === undefined || field.value === null ? "" : field.value}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            field.onChange(val === "" ? undefined : parseFloat(val));
+                          }}
                           data-testid="input-checkin-weight"
                         />
                       </FormControl>

@@ -1,7 +1,7 @@
-# 417 Nutrition Challenge - Coach Dashboard
+# Nutrition Challenge - Coach Dashboard
 
 ## Overview
-A CrossFit gym nutrition challenge tracking application with role-based authentication. Coaches (owners) can register participants, collect weekly check-ins, view trends/charts, message members, and identify members needing extra attention. Members see their own progress, submit check-ins, and message their coach.
+A gym nutrition challenge tracking application with role-based authentication. Coaches (owners) can register participants, collect weekly check-ins, view trends/charts, message members, and identify members needing extra attention. Members see their own progress, submit check-ins, and message their coach.
 
 ## Architecture
 - **Frontend**: React + Vite + TanStack Query + Wouter + Recharts + Shadcn UI
