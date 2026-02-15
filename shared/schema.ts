@@ -1,18 +1,62 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, real, timestamp, serial } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+export const participants = pgTable("participants", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  ageRange: text("age_range").notNull(),
+  gender: text("gender").notNull(),
+  baselineWeight: real("baseline_weight").notNull(),
+  baselineRestingHr: integer("baseline_resting_hr"),
+  classesPerWeek: text("classes_per_week").notNull(),
+  sleepDuration: text("sleep_duration").notNull(),
+  sleepQuality: integer("sleep_quality").notNull(),
+  energyLevel: integer("energy_level").notNull(),
+  dailyStress: integer("daily_stress").notNull(),
+  nutritionConfidence: integer("nutrition_confidence").notNull(),
+  wholeFoodsDays: text("whole_foods_days").notNull(),
+  alcoholDays: text("alcohol_days").notNull(),
+  restaurantMeals: text("restaurant_meals").notNull(),
+  lifeFactors: text("life_factors").array().notNull(),
+  primaryGoal: text("primary_goal").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const weeklyCheckins = pgTable("weekly_checkins", {
+  id: serial("id").primaryKey(),
+  participantId: integer("participant_id").notNull().references(() => participants.id),
+  weekNumber: integer("week_number").notNull(),
+  nutritionDescription: text("nutrition_description").notNull(),
+  winsAndStruggles: text("wins_and_struggles").notNull(),
+  coachQuestions: text("coach_questions").notNull(),
+  bodyweight: real("bodyweight").notNull(),
+  restingHr: integer("resting_hr"),
+  energy: integer("energy").notNull(),
+  sleepQuality: integer("sleep_quality").notNull(),
+  stress: integer("stress").notNull(),
+  classesAttended: text("classes_attended").notNull(),
+  sleepDuration: text("sleep_duration").notNull(),
+  alcoholDays: text("alcohol_days").notNull(),
+  nutritionAdherence: text("nutrition_adherence").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export const insertParticipantSchema = createInsertSchema(participants).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertWeeklyCheckinSchema = createInsertSchema(weeklyCheckins).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertParticipant = z.infer<typeof insertParticipantSchema>;
+export type Participant = typeof participants.$inferSelect;
+export type InsertWeeklyCheckin = z.infer<typeof insertWeeklyCheckinSchema>;
+export type WeeklyCheckin = typeof weeklyCheckins.$inferSelect;
+
+export { z };
