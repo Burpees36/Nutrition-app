@@ -1,4 +1,4 @@
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, or } from "drizzle-orm";
 import { db } from "./db";
 import {
   challenges,
@@ -16,10 +16,12 @@ import {
   type InsertMessage,
   type User,
 } from "@shared/schema";
+import { challengeCoaches } from "@shared/models/auth";
 
 export interface IStorage {
   createChallenge(data: InsertChallenge): Promise<Challenge>;
   getChallengeByOwner(ownerUserId: string): Promise<Challenge | undefined>;
+  getChallengeForCoach(userId: string): Promise<Challenge | undefined>;
   getChallengeByAccessCode(accessCode: string): Promise<Challenge | undefined>;
   getChallenge(id: number): Promise<Challenge | undefined>;
   getParticipants(): Promise<Participant[]>;
@@ -29,6 +31,7 @@ export interface IStorage {
   createParticipant(data: InsertParticipant): Promise<Participant>;
   getCheckins(): Promise<WeeklyCheckin[]>;
   getCheckinsByParticipant(participantId: number): Promise<WeeklyCheckin[]>;
+  getCheckinsByChallengeId(challengeId: number): Promise<WeeklyCheckin[]>;
   createCheckin(data: InsertWeeklyCheckin): Promise<WeeklyCheckin>;
   getAttentionNeeded(challengeId?: number): Promise<(Participant & { reason: string; lastCheckinWeek: number | null; trend: string })[]>;
   getMessagesByParticipant(participantId: number): Promise<Message[]>;
@@ -37,7 +40,10 @@ export interface IStorage {
   markMessagesRead(participantId: number, fromCoach: number): Promise<void>;
   getUnreadMessageCount(participantId: number, fromCoach: number): Promise<number>;
   getUserByEmail(email: string): Promise<User | undefined>;
+  getUser(id: string): Promise<User | undefined>;
   updateUserRole(userId: string, role: string): Promise<User>;
+  addCoachToChallenge(challengeId: number, userId: string): Promise<void>;
+  getCoachesByChallengeId(challengeId: number): Promise<User[]>;
 }
 
 function generateAccessCode(): string {
@@ -59,6 +65,20 @@ export class DatabaseStorage implements IStorage {
   async getChallengeByOwner(ownerUserId: string): Promise<Challenge | undefined> {
     const [result] = await db.select().from(challenges).where(eq(challenges.ownerUserId, ownerUserId));
     return result;
+  }
+
+  async getChallengeForCoach(userId: string): Promise<Challenge | undefined> {
+    const owned = await this.getChallengeByOwner(userId);
+    if (owned) return owned;
+
+    const coachLinks = await db
+      .select()
+      .from(challengeCoaches)
+      .where(eq(challengeCoaches.userId, userId));
+    if (coachLinks.length > 0) {
+      return this.getChallenge(coachLinks[0].challengeId);
+    }
+    return undefined;
   }
 
   async getChallengeByAccessCode(accessCode: string): Promise<Challenge | undefined> {
@@ -106,6 +126,14 @@ export class DatabaseStorage implements IStorage {
       .orderBy(weeklyCheckins.weekNumber);
   }
 
+  async getCheckinsByChallengeId(challengeId: number): Promise<WeeklyCheckin[]> {
+    const pts = await this.getParticipantsByChallengeId(challengeId);
+    if (pts.length === 0) return [];
+    const allCheckins = await this.getCheckins();
+    const ptIds = new Set(pts.map((p) => p.id));
+    return allCheckins.filter((c) => ptIds.has(c.participantId));
+  }
+
   async createCheckin(data: InsertWeeklyCheckin): Promise<WeeklyCheckin> {
     const [result] = await db.insert(weeklyCheckins).values(data).returning();
     return result;
@@ -115,7 +143,9 @@ export class DatabaseStorage implements IStorage {
     const allParticipants = challengeId
       ? await this.getParticipantsByChallengeId(challengeId)
       : await this.getParticipants();
-    const allCheckins = await this.getCheckins();
+    const allCheckins = challengeId
+      ? await this.getCheckinsByChallengeId(challengeId)
+      : await this.getCheckins();
 
     const maxWeek = allCheckins.length > 0
       ? Math.max(...allCheckins.map((c) => c.weekNumber))
@@ -238,6 +268,11 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
+  async getUser(id: string): Promise<User | undefined> {
+    const [result] = await db.select().from(users).where(eq(users.id, id));
+    return result;
+  }
+
   async updateUserRole(userId: string, role: string): Promise<User> {
     const [result] = await db
       .update(users)
@@ -245,6 +280,36 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, userId))
       .returning();
     return result;
+  }
+
+  async addCoachToChallenge(challengeId: number, userId: string): Promise<void> {
+    const existing = await db
+      .select()
+      .from(challengeCoaches)
+      .where(and(eq(challengeCoaches.challengeId, challengeId), eq(challengeCoaches.userId, userId)));
+    if (existing.length === 0) {
+      await db.insert(challengeCoaches).values({ challengeId, userId });
+    }
+  }
+
+  async getCoachesByChallengeId(challengeId: number): Promise<User[]> {
+    const links = await db
+      .select()
+      .from(challengeCoaches)
+      .where(eq(challengeCoaches.challengeId, challengeId));
+    const coachUsers: User[] = [];
+    for (const link of links) {
+      const u = await this.getUser(link.userId);
+      if (u) coachUsers.push(u);
+    }
+    const challenge = await this.getChallenge(challengeId);
+    if (challenge) {
+      const owner = await this.getUser(challenge.ownerUserId);
+      if (owner && !coachUsers.find((c) => c.id === owner.id)) {
+        coachUsers.unshift(owner);
+      }
+    }
+    return coachUsers;
   }
 }
 

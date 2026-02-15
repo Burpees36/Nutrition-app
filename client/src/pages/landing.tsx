@@ -1,8 +1,45 @@
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Activity, BarChart3, Users, Shield, Zap, Heart } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Activity, BarChart3, Users, Shield, Zap, Heart, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
 
 export default function Landing() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { toast } = useToast();
+
+  async function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
+
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({ message: "Login failed" }));
+        toast({ title: "Login failed", description: data.message, variant: "destructive" });
+        return;
+      }
+
+      queryClient.invalidateQueries({ queryKey: ["/api/me"] });
+    } catch {
+      toast({ title: "Error", description: "Could not connect to server", variant: "destructive" });
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-background relative overflow-hidden">
       <div className="absolute inset-0 pointer-events-none z-0">
@@ -19,9 +56,6 @@ export default function Landing() {
             </div>
             <span className="font-semibold text-sm">Nutrition Challenge</span>
           </div>
-          <a href="/api/login">
-            <Button data-testid="button-login">Log In</Button>
-          </a>
         </div>
       </nav>
 
@@ -36,14 +70,6 @@ export default function Landing() {
               <p className="text-lg text-muted-foreground max-w-md">
                 Your gym's nutrition challenge platform. Coaches track progress, members check in weekly, and everyone levels up together.
               </p>
-              <div className="flex gap-3 flex-wrap">
-                <a href="/api/login">
-                  <Button size="lg" data-testid="button-get-started">
-                    <Zap className="h-4 w-4 mr-2" />
-                    Get Started
-                  </Button>
-                </a>
-              </div>
               <div className="flex items-center gap-4 text-xs text-muted-foreground pt-2">
                 <span className="flex items-center gap-1">
                   <Shield className="h-3 w-3" /> Secure login
@@ -53,37 +79,51 @@ export default function Landing() {
                 </span>
               </div>
             </div>
-            <div className="hidden lg:block">
-              <div className="relative">
-                <div className="absolute inset-0 bg-gradient-to-br from-primary/20 to-primary/5 rounded-md" />
-                <Card className="relative overflow-visible">
-                  <CardContent className="p-6 space-y-4">
-                    <div className="flex items-center gap-3 mb-4">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10">
-                        <BarChart3 className="h-5 w-5 text-primary" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium">Coach Dashboard</p>
-                        <p className="text-xs text-muted-foreground">Real-time member insights</p>
-                      </div>
+            <div>
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <Zap className="h-4 w-4 text-primary" />
+                    Sign In
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={handleLogin} className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="email">Email</Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        placeholder="you@example.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                        autoComplete="email"
+                        data-testid="input-email"
+                      />
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      {[
-                        { label: "Participants", value: "8", sub: "Active" },
-                        { label: "Check-In Rate", value: "75%", sub: "This week" },
-                        { label: "Progressing", value: "83%", sub: "Toward goals" },
-                        { label: "Attention", value: "2", sub: "Need support" },
-                      ].map((stat) => (
-                        <div key={stat.label} className="rounded-md border p-3 space-y-1">
-                          <p className="text-xs text-muted-foreground">{stat.label}</p>
-                          <p className="text-lg font-bold">{stat.value}</p>
-                          <p className="text-xs text-muted-foreground">{stat.sub}</p>
-                        </div>
-                      ))}
+                    <div className="space-y-2">
+                      <Label htmlFor="password">Password</Label>
+                      <Input
+                        id="password"
+                        type="password"
+                        placeholder="Enter your password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                        autoComplete="current-password"
+                        data-testid="input-password"
+                      />
                     </div>
-                  </CardContent>
-                </Card>
-              </div>
+                    <Button type="submit" className="w-full" disabled={isSubmitting} data-testid="button-login">
+                      {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Sign In"}
+                    </Button>
+                    <p className="text-xs text-muted-foreground text-center">
+                      Contact your coach for login credentials
+                    </p>
+                  </form>
+                </CardContent>
+              </Card>
             </div>
           </div>
         </section>

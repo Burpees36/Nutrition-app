@@ -22,6 +22,7 @@ import MyMessages from "@/pages/my-messages";
 import CoachMessages from "@/pages/coach-messages";
 import CreateChallenge from "@/pages/create-challenge";
 import Intake from "@/pages/intake";
+import SettingsPage from "@/pages/settings";
 
 function CoachRouter() {
   return (
@@ -33,6 +34,7 @@ function CoachRouter() {
       <Route path="/checkin" component={Checkin} />
       <Route path="/messages" component={CoachMessages} />
       <Route path="/messages/:participantId" component={CoachMessages} />
+      <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -45,6 +47,7 @@ function MemberRouter() {
       <Route path="/members/:id" component={MemberDetail} />
       <Route path="/checkin" component={Checkin} />
       <Route path="/messages" component={MyMessages} />
+      <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />
     </Switch>
   );

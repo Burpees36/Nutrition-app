@@ -1,18 +1,60 @@
 import { db } from "./db";
-import { participants, weeklyCheckins } from "@shared/schema";
+import { participants, weeklyCheckins, challenges, challengeCoaches } from "@shared/schema";
+import { users } from "@shared/models/auth";
 import { sql } from "drizzle-orm";
+import bcrypt from "bcryptjs";
 
 export async function seedDatabase() {
-  const existing = await db.select({ count: sql<number>`count(*)` }).from(participants);
-  if (Number(existing[0].count) > 0) return;
+  const existingUsers = await db.select({ count: sql<number>`count(*)` }).from(users);
+  if (Number(existingUsers[0].count) > 0) return;
+
+  const defaultHash = await bcrypt.hash("Password1", 10);
+
+  const [coach] = await db.insert(users).values({
+    email: "coach@417athletics.com",
+    passwordHash: defaultHash,
+    firstName: "Coach",
+    lastName: "Admin",
+    role: "owner",
+  }).returning();
+
+  const [challenge] = await db.insert(challenges).values({
+    ownerUserId: coach.id,
+    name: "417 Nutrition Challenge",
+    accessCode: "417FIT",
+    durationWeeks: 6,
+  }).returning();
+
+  await db.insert(challengeCoaches).values({
+    challengeId: challenge.id,
+    userId: coach.id,
+  });
+
+  const memberEmails = [
+    { email: "sarah@example.com", name: "Sarah Mitchell" },
+    { email: "zach@example.com", name: "Zach Wiese" },
+    { email: "kara@example.com", name: "Kara Johnson" },
+    { email: "tyler@example.com", name: "Tyler Brooks" },
+  ];
+
+  for (const m of memberEmails) {
+    await db.insert(users).values({
+      email: m.email,
+      passwordHash: defaultHash,
+      firstName: m.name.split(" ")[0],
+      lastName: m.name.split(" ")[1],
+      role: "member",
+    });
+  }
 
   const seedParticipants = [
     {
-      email: "sarah.chen@email.com",
-      name: "Sarah Chen",
+      challengeId: challenge.id,
+      email: "sarah@example.com",
+      name: "Sarah Mitchell",
       ageRange: "25-34",
       gender: "Female",
-      baselineWeight: 145.0,
+      baselineWeight: 148.0,
       baselineRestingHr: 62,
       classesPerWeek: "4-5",
       sleepDuration: "7-8",
@@ -27,37 +69,39 @@ export async function seedDatabase() {
       primaryGoal: "Fat loss",
     },
     {
-      email: "mike.rodriguez@email.com",
-      name: "Mike Rodriguez",
-      ageRange: "35-44",
+      challengeId: challenge.id,
+      email: "zach@example.com",
+      name: "Zach Wiese",
+      ageRange: "25-34",
       gender: "Male",
-      baselineWeight: 205.5,
-      baselineRestingHr: 68,
+      baselineWeight: 185.0,
+      baselineRestingHr: 58,
       classesPerWeek: "5+",
-      sleepDuration: "5-6",
-      sleepQuality: 5,
+      sleepDuration: "7-8",
+      sleepQuality: 7,
       energyLevel: 7,
-      dailyStress: 6,
-      nutritionConfidence: 6,
+      dailyStress: 4,
+      nutritionConfidence: 5,
       wholeFoodsDays: "4-5",
-      alcoholDays: "2-3",
-      restaurantMeals: "4-5",
-      lifeFactors: ["Family obligations affecting sleep or meals", "High work stress"],
+      alcoholDays: "0-1",
+      restaurantMeals: "2-3",
+      lifeFactors: ["None of the above"],
       primaryGoal: "Improved energy/performance",
     },
     {
-      email: "jessica.park@email.com",
-      name: "Jessica Park",
+      challengeId: challenge.id,
+      email: "kara@example.com",
+      name: "Kara Johnson",
       ageRange: "25-34",
       gender: "Female",
-      baselineWeight: 132.0,
-      baselineRestingHr: 58,
+      baselineWeight: 135.0,
+      baselineRestingHr: 60,
       classesPerWeek: "4-5",
       sleepDuration: "7-8",
       sleepQuality: 8,
       energyLevel: 8,
       dailyStress: 3,
-      nutritionConfidence: 7,
+      nutritionConfidence: 6,
       wholeFoodsDays: "6-7",
       alcoholDays: "0-1",
       restaurantMeals: "0-1",
@@ -65,98 +109,23 @@ export async function seedDatabase() {
       primaryGoal: "Consistency & Habits",
     },
     {
-      email: "david.thompson@email.com",
-      name: "David Thompson",
-      ageRange: "45-54",
-      gender: "Male",
-      baselineWeight: 225.0,
-      baselineRestingHr: 72,
-      classesPerWeek: "2-3",
-      sleepDuration: "5-6",
-      sleepQuality: 4,
-      energyLevel: 4,
-      dailyStress: 8,
-      nutritionConfidence: 3,
-      wholeFoodsDays: "2-3",
-      alcoholDays: "4-5",
-      restaurantMeals: "4-5",
-      lifeFactors: ["High work stress", "Frequent travel"],
-      primaryGoal: "Health markers (sleep, stress, body weight, heart rate)",
-    },
-    {
-      email: "emma.wilson@email.com",
-      name: "Emma Wilson",
-      ageRange: "Under 25",
-      gender: "Female",
-      baselineWeight: 128.5,
-      baselineRestingHr: 55,
-      classesPerWeek: "5+",
-      sleepDuration: "7-8",
-      sleepQuality: 7,
-      energyLevel: 8,
-      dailyStress: 4,
-      nutritionConfidence: 5,
-      wholeFoodsDays: "4-5",
-      alcoholDays: "2-3",
-      restaurantMeals: "2-3",
-      lifeFactors: ["Irregular or shift-based work schedule"],
-      primaryGoal: "Improved energy/performance",
-    },
-    {
-      email: "james.taylor@email.com",
-      name: "James Taylor",
+      challengeId: challenge.id,
+      email: "tyler@example.com",
+      name: "Tyler Brooks",
       ageRange: "35-44",
       gender: "Male",
-      baselineWeight: 190.0,
-      baselineRestingHr: 65,
-      classesPerWeek: "4-5",
-      sleepDuration: "7-8",
-      sleepQuality: 6,
-      energyLevel: 6,
-      dailyStress: 5,
-      nutritionConfidence: 5,
-      wholeFoodsDays: "4-5",
-      alcoholDays: "0-1",
-      restaurantMeals: "2-3",
-      lifeFactors: ["Family obligations affecting sleep or meals"],
-      primaryGoal: "Fat loss",
-    },
-    {
-      email: "lisa.nguyen@email.com",
-      name: "Lisa Nguyen",
-      ageRange: "25-34",
-      gender: "Female",
-      baselineWeight: 140.0,
-      baselineRestingHr: 60,
+      baselineWeight: 210.0,
+      baselineRestingHr: 68,
       classesPerWeek: "2-3",
       sleepDuration: "5-6",
       sleepQuality: 5,
       energyLevel: 5,
       dailyStress: 7,
-      nutritionConfidence: 4,
+      nutritionConfidence: 3,
       wholeFoodsDays: "2-3",
       alcoholDays: "2-3",
       restaurantMeals: "4-5",
-      lifeFactors: ["High work stress", "Irregular or shift-based work schedule"],
-      primaryGoal: "Fat loss",
-    },
-    {
-      email: "brian.martinez@email.com",
-      name: "Brian Martinez",
-      ageRange: "55+",
-      gender: "Male",
-      baselineWeight: 195.0,
-      baselineRestingHr: 70,
-      classesPerWeek: "2-3",
-      sleepDuration: "7-8",
-      sleepQuality: 6,
-      energyLevel: 5,
-      dailyStress: 4,
-      nutritionConfidence: 6,
-      wholeFoodsDays: "4-5",
-      alcoholDays: "0-1",
-      restaurantMeals: "2-3",
-      lifeFactors: ["Injury or physical limitation"],
+      lifeFactors: ["High work stress", "Frequent travel"],
       primaryGoal: "Health markers (sleep, stress, body weight, heart rate)",
     },
   ];
@@ -165,29 +134,14 @@ export async function seedDatabase() {
   console.log(`Seeded ${inserted.length} participants`);
 
   const seedCheckins = [
-    { participantId: inserted[0].id, weekNumber: 1, nutritionDescription: "Focused on meal prepping Sunday. Had chicken, rice, and veggies for most lunches. Struggled with snacking after work.", winsAndStruggles: "WIN: Meal prepped for the first time in months! STRUGGLE: Still reaching for chips when stressed at night.", coachQuestions: "What are some good high-protein snacks I can prep ahead?", bodyweight: 144.2, restingHr: 61, energy: 7, sleepQuality: 7, stress: 5, classesAttended: "4-5", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
-    { participantId: inserted[0].id, weekNumber: 2, nutritionDescription: "Continued meal prep. Added more variety with salmon and turkey. Ate out once with friends but made good choices.", winsAndStruggles: "WIN: Chose grilled fish at the restaurant. STRUGGLE: Energy dipped mid-week, think I need more carbs around workouts.", coachQuestions: "How much carbs should I eat around my workouts?", bodyweight: 143.5, restingHr: 60, energy: 7, sleepQuality: 8, stress: 4, classesAttended: "4-5", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
-    { participantId: inserted[0].id, weekNumber: 3, nutritionDescription: "Added pre-workout carbs. Felt much better in classes. Tried new recipes for variety.", winsAndStruggles: "WIN: PR'd my back squat this week - nutrition is helping! STRUGGLE: Had a work dinner that threw me off for a day.", coachQuestions: "Any tips for navigating work dinners?", bodyweight: 142.8, restingHr: 59, energy: 8, sleepQuality: 8, stress: 4, classesAttended: "4-5", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
-
-    { participantId: inserted[1].id, weekNumber: 1, nutritionDescription: "Tried cutting back on eating out. Cooked 4 dinners at home this week. Breakfasts are still grab-and-go.", winsAndStruggles: "WIN: Cooked dinner 4 nights. STRUGGLE: Kids' schedules make it hard to eat consistently.", coachQuestions: "Any quick breakfast ideas that are high protein?", bodyweight: 204.0, restingHr: 67, energy: 7, sleepQuality: 5, stress: 6, classesAttended: "5+", sleepDuration: "5-6", alcoholDays: "1-2", nutritionAdherence: "Some days" },
-    { participantId: inserted[1].id, weekNumber: 2, nutritionDescription: "Started overnight oats for breakfast. Still struggling with lunch - eating fast food 2-3 times.", winsAndStruggles: "WIN: Overnight oats are a game changer! STRUGGLE: Lunch is my weak spot. Too busy to prep.", coachQuestions: "What are some easy lunches I can throw together in 5 minutes?", bodyweight: 203.2, restingHr: 66, energy: 6, sleepQuality: 5, stress: 7, classesAttended: "4-5", sleepDuration: "5-6", alcoholDays: "1-2", nutritionAdherence: "Some days" },
-    { participantId: inserted[1].id, weekNumber: 3, nutritionDescription: "Had a rough week. Work deadlines meant lots of late nights and takeout. Only cooked twice.", winsAndStruggles: "WIN: At least I tracked what I ate even when it wasn't great. STRUGGLE: Fell back into old habits under stress.", coachQuestions: "How do I stay consistent when work gets crazy?", bodyweight: 204.5, restingHr: 69, energy: 4, sleepQuality: 4, stress: 9, classesAttended: "2-3", sleepDuration: "Less than 5", alcoholDays: "3-4", nutritionAdherence: "Very few days" },
-
-    { participantId: inserted[2].id, weekNumber: 1, nutritionDescription: "Pretty consistent week. Ate whole foods 6 out of 7 days. Made a big batch of chili on Sunday.", winsAndStruggles: "WIN: Stayed consistent all week! STRUGGLE: Got bored of the same meals by Thursday.", coachQuestions: "Can you share some new recipe ideas for variety?", bodyweight: 131.5, restingHr: 57, energy: 8, sleepQuality: 8, stress: 3, classesAttended: "4-5", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
-    { participantId: inserted[2].id, weekNumber: 2, nutritionDescription: "Tried 3 new recipes this week. All were hits! Eating more vegetables than ever.", winsAndStruggles: "WIN: Found 3 new recipes I love. STRUGGLE: Went to a party and overate. But got right back on track.", coachQuestions: "No questions this week, feeling great!", bodyweight: 131.0, restingHr: 57, energy: 9, sleepQuality: 9, stress: 2, classesAttended: "5+", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
-    { participantId: inserted[2].id, weekNumber: 3, nutritionDescription: "Solid week. Focused on getting enough protein. Hit 120g+ most days.", winsAndStruggles: "WIN: Consistently hitting protein targets. STRUGGLE: Sometimes hard to eat enough when I'm busy.", coachQuestions: "Is 120g protein enough for my weight and activity level?", bodyweight: 130.5, restingHr: 56, energy: 9, sleepQuality: 9, stress: 2, classesAttended: "5+", sleepDuration: "8+", alcoholDays: "0", nutritionAdherence: "Most days" },
-
-    { participantId: inserted[3].id, weekNumber: 1, nutritionDescription: "This is hard. Traveled Mon-Wed and ate at restaurants every meal. Did better Thu-Sun at home.", winsAndStruggles: "WIN: At least I'm aware of my patterns now. STRUGGLE: Travel makes it nearly impossible to eat well.", coachQuestions: "Any strategies for eating healthy while traveling for work?", bodyweight: 224.0, restingHr: 71, energy: 4, sleepQuality: 4, stress: 8, classesAttended: "0-1", sleepDuration: "5-6", alcoholDays: "3-4", nutritionAdherence: "Very few days" },
-
-    { participantId: inserted[4].id, weekNumber: 1, nutritionDescription: "Great week! Shift work made it tricky but I prepped everything on my days off.", winsAndStruggles: "WIN: Prepped all meals on days off. STRUGGLE: Night shifts make me crave sugar.", coachQuestions: "What can I eat during night shifts to stay energized without sugar?", bodyweight: 128.0, restingHr: 55, energy: 8, sleepQuality: 7, stress: 4, classesAttended: "4-5", sleepDuration: "7-8", alcoholDays: "1-2", nutritionAdherence: "Most days" },
-    { participantId: inserted[4].id, weekNumber: 2, nutritionDescription: "Switched to protein-heavy night shift snacks. Feeling much better at 3am!", winsAndStruggles: "WIN: No sugar crashes during shifts. STRUGGLE: Weekends are still tough with social drinking.", coachQuestions: "How many drinks per week is 'acceptable' during the challenge?", bodyweight: 127.5, restingHr: 54, energy: 8, sleepQuality: 7, stress: 4, classesAttended: "5+", sleepDuration: "7-8", alcoholDays: "1-2", nutritionAdherence: "Most days" },
-    { participantId: inserted[4].id, weekNumber: 3, nutritionDescription: "Cut alcohol to one night. Noticed much better recovery and sleep quality.", winsAndStruggles: "WIN: Only drank once this week. STRUGGLE: Friends give me a hard time for not drinking.", coachQuestions: "Any tips for dealing with social pressure around alcohol?", bodyweight: 127.0, restingHr: 53, energy: 9, sleepQuality: 8, stress: 3, classesAttended: "5+", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
-
-    { participantId: inserted[5].id, weekNumber: 1, nutritionDescription: "Started strong. Wife and I are doing the challenge together which helps a ton.", winsAndStruggles: "WIN: Having my wife on board makes cooking easier. STRUGGLE: Kids want mac and cheese every night.", coachQuestions: "Any kid-friendly recipes that are also challenge-friendly?", bodyweight: 189.0, restingHr: 64, energy: 6, sleepQuality: 6, stress: 5, classesAttended: "4-5", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
-    { participantId: inserted[5].id, weekNumber: 2, nutritionDescription: "Found some recipes the whole family likes. Made turkey meatballs and sweet potato fries.", winsAndStruggles: "WIN: Kids actually ate the healthy dinner! STRUGGLE: Portion control is still an issue for me.", coachQuestions: "Should I be weighing/measuring my food?", bodyweight: 187.5, restingHr: 63, energy: 7, sleepQuality: 7, stress: 4, classesAttended: "4-5", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
-    { participantId: inserted[5].id, weekNumber: 3, nutritionDescription: "Started using smaller plates. It actually works for portion control. Down 2.5 lbs now.", winsAndStruggles: "WIN: Smaller plates trick is working. STRUGGLE: Birthday party this weekend was tough.", coachQuestions: "How should I handle special occasions?", bodyweight: 186.0, restingHr: 62, energy: 7, sleepQuality: 7, stress: 4, classesAttended: "4-5", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
+    { participantId: inserted[0].id, weekNumber: 1, nutritionDescription: "Focused on meal prepping Sunday. Had chicken, rice, and veggies for most lunches. Struggled with snacking after work.", winsAndStruggles: "WIN: Meal prepped for the first time! STRUGGLE: Still reaching for chips when stressed.", coachQuestions: "What are some good high-protein snacks?", bodyweight: 147.2, restingHr: 61, energy: 7, sleepQuality: 7, stress: 5, classesAttended: "4-5", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
+    { participantId: inserted[1].id, weekNumber: 1, nutritionDescription: "Ate mostly whole foods. Cooked all dinners at home. Still need to cut back on eating out for lunch.", winsAndStruggles: "WIN: Cooked every dinner at home. STRUGGLE: Lunch is still inconsistent.", coachQuestions: "Quick lunch ideas I can prep?", bodyweight: 184.0, restingHr: 57, energy: 7, sleepQuality: 7, stress: 4, classesAttended: "5+", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
+    { participantId: inserted[2].id, weekNumber: 1, nutritionDescription: "Great week overall. Stayed consistent with whole foods and tried new recipes.", winsAndStruggles: "WIN: Tried 3 new recipes. STRUGGLE: Got bored with same meals by Thursday.", coachQuestions: "Recipe variety ideas?", bodyweight: 134.5, restingHr: 59, energy: 8, sleepQuality: 8, stress: 3, classesAttended: "4-5", sleepDuration: "7-8", alcoholDays: "0", nutritionAdherence: "Most days" },
+    { participantId: inserted[3].id, weekNumber: 1, nutritionDescription: "Traveled Mon-Wed, ate at restaurants every meal. Better Thu-Sun at home.", winsAndStruggles: "WIN: Aware of my patterns now. STRUGGLE: Travel makes healthy eating very difficult.", coachQuestions: "Strategies for eating healthy while traveling?", bodyweight: 209.0, restingHr: 67, energy: 5, sleepQuality: 5, stress: 7, classesAttended: "0-1", sleepDuration: "5-6", alcoholDays: "2-3", nutritionAdherence: "Very few days" },
   ];
 
   await db.insert(weeklyCheckins).values(seedCheckins);
   console.log(`Seeded ${seedCheckins.length} check-ins`);
+  console.log(`Coach login: coach@417athletics.com / Password1`);
+  console.log(`Challenge access code: 417FIT`);
 }

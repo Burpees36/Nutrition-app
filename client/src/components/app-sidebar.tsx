@@ -1,4 +1,4 @@
-import { LayoutDashboard, Users, UserPlus, ClipboardCheck, MessageCircle, Activity, Copy, Check, Key } from "lucide-react";
+import { LayoutDashboard, Users, UserPlus, ClipboardCheck, MessageCircle, Activity, Copy, Check, Key, Settings } from "lucide-react";
 import { useLocation, Link } from "wouter";
 import { useMe } from "@/hooks/use-me";
 import { useState } from "react";
@@ -21,6 +21,7 @@ const coachNavItems = [
   { title: "Messages", url: "/messages", icon: MessageCircle },
   { title: "Register", url: "/register", icon: UserPlus },
   { title: "Weekly Check-In", url: "/checkin", icon: ClipboardCheck },
+  { title: "Settings", url: "/settings", icon: Settings },
 ];
 
 function getMemberNavItems(participantId: number | null) {
@@ -28,6 +29,7 @@ function getMemberNavItems(participantId: number | null) {
     { title: "My Progress", url: "/", icon: LayoutDashboard },
     { title: "Weekly Check-In", url: "/checkin", icon: ClipboardCheck },
     { title: "Messages", url: "/messages", icon: MessageCircle },
+    { title: "Settings", url: "/settings", icon: Settings },
   ];
   if (participantId) {
     items.splice(1, 0, {

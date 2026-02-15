@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { insertParticipantSchema, insertWeeklyCheckinSchema, insertMessageSchema, insertChallengeSchema } from "@shared/schema";
 import { ZodError } from "zod";
 import { isAuthenticated } from "./replit_integrations/auth";
+import bcrypt from "bcryptjs";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -11,28 +12,31 @@ export async function registerRoutes(
 ): Promise<Server> {
   app.get("/api/me", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
-      const email = req.user.claims.email;
-      const user = await storage.getUserByEmail(email);
-      const participant = email ? await storage.getParticipantByEmail(email) : undefined;
-      const challenge = user?.role === "owner"
-        ? await storage.getChallengeByOwner(userId)
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      const participant = user.email ? await storage.getParticipantByEmail(user.email) : undefined;
+      const challenge = user.role === "owner"
+        ? await storage.getChallengeForCoach(userId)
         : participant?.challengeId
           ? await storage.getChallenge(participant.challengeId)
           : undefined;
 
       res.json({
-        userId,
-        email,
-        firstName: req.user.claims.first_name,
-        lastName: req.user.claims.last_name,
-        profileImageUrl: req.user.claims.profile_image_url,
-        role: user?.role || "member",
+        userId: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        profileImageUrl: user.profileImageUrl,
+        role: user.role,
         participantId: participant?.id || null,
         challengeId: challenge?.id || null,
         challengeName: challenge?.name || null,
         durationWeeks: challenge?.durationWeeks || null,
-        accessCode: user?.role === "owner" ? challenge?.accessCode || null : null,
+        accessCode: user.role === "owner" ? challenge?.accessCode || null : null,
       });
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch user info" });
@@ -41,15 +45,14 @@ export async function registerRoutes(
 
   app.post("/api/challenges", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
 
       if (user?.role !== "owner") {
         return res.status(403).json({ message: "Only coaches can create challenges" });
       }
 
-      const existing = await storage.getChallengeByOwner(userId);
+      const existing = await storage.getChallengeForCoach(userId);
       if (existing) {
         return res.status(409).json({ message: "You already have a challenge. Edit it instead." });
       }
@@ -70,6 +73,8 @@ export async function registerRoutes(
         durationWeeks: weeks,
       });
 
+      await storage.addCoachToChallenge(challenge.id, userId);
+
       res.status(201).json(challenge);
     } catch (error) {
       res.status(500).json({ message: "Failed to create challenge" });
@@ -78,8 +83,8 @@ export async function registerRoutes(
 
   app.get("/api/challenges/mine", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
-      const challenge = await storage.getChallengeByOwner(userId);
+      const userId = req.session.userId;
+      const challenge = await storage.getChallengeForCoach(userId);
       if (!challenge) {
         return res.status(404).json({ message: "No challenge found" });
       }
@@ -104,33 +109,94 @@ export async function registerRoutes(
 
   app.post("/api/set-role", isAuthenticated, async (req: any, res) => {
     try {
-      const callerEmail = req.user.claims.email;
-      const callerUser = callerEmail ? await storage.getUserByEmail(callerEmail) : undefined;
+      const userId = req.session.userId;
+      const callerUser = await storage.getUser(userId);
 
       if (callerUser?.role !== "owner") {
         return res.status(403).json({ message: "Only owners can change roles" });
       }
 
-      const { userId, role } = req.body;
-      if (!userId || !["owner", "member"].includes(role)) {
+      const { userId: targetUserId, role } = req.body;
+      if (!targetUserId || !["owner", "member"].includes(role)) {
         return res.status(400).json({ message: "Invalid userId or role" });
       }
 
-      const updated = await storage.updateUserRole(userId, role);
+      const updated = await storage.updateUserRole(targetUserId, role);
       res.json(updated);
     } catch (error) {
       res.status(500).json({ message: "Failed to update role" });
     }
   });
 
+  app.post("/api/coaches/add", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const callerUser = await storage.getUser(userId);
+      if (callerUser?.role !== "owner") {
+        return res.status(403).json({ message: "Only coaches can add other coaches" });
+      }
+
+      const challenge = await storage.getChallengeForCoach(userId);
+      if (!challenge) {
+        return res.status(404).json({ message: "No challenge found" });
+      }
+
+      const { email } = req.body;
+      if (!email?.trim()) {
+        return res.status(400).json({ message: "Email is required" });
+      }
+
+      const normalizedEmail = email.toLowerCase().trim();
+      let targetUser = await storage.getUserByEmail(normalizedEmail);
+
+      if (!targetUser) {
+        const { db } = await import("./db");
+        const { users } = await import("@shared/schema");
+        const defaultHash = await bcrypt.hash("Password1", 10);
+        const [newUser] = await db.insert(users).values({
+          email: normalizedEmail,
+          passwordHash: defaultHash,
+          role: "owner",
+        }).returning();
+        targetUser = newUser;
+      } else {
+        await storage.updateUserRole(targetUser.id, "owner");
+      }
+
+      await storage.addCoachToChallenge(challenge.id, targetUser.id);
+      res.json({ message: `${normalizedEmail} added as a coach` });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to add coach" });
+    }
+  });
+
+  app.get("/api/coaches", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
+      if (user?.role !== "owner") {
+        return res.status(403).json({ message: "Only coaches can view coaches" });
+      }
+
+      const challenge = await storage.getChallengeForCoach(userId);
+      if (!challenge) {
+        return res.json([]);
+      }
+
+      const coaches = await storage.getCoachesByChallengeId(challenge.id);
+      res.json(coaches.map((c) => ({ id: c.id, email: c.email, firstName: c.firstName, lastName: c.lastName })));
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch coaches" });
+    }
+  });
+
   app.get("/api/participants", isAuthenticated, async (req: any, res) => {
     try {
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
 
       if (user?.role === "owner") {
-        const userId = req.user.claims.sub;
-        const challenge = await storage.getChallengeByOwner(userId);
+        const challenge = await storage.getChallengeForCoach(userId);
         if (challenge) {
           const pts = await storage.getParticipantsByChallengeId(challenge.id);
           res.json(pts);
@@ -138,7 +204,7 @@ export async function registerRoutes(
           res.json([]);
         }
       } else {
-        const participant = email ? await storage.getParticipantByEmail(email) : undefined;
+        const participant = user?.email ? await storage.getParticipantByEmail(user.email) : undefined;
         if (participant) {
           res.json([participant]);
         } else {
@@ -155,14 +221,14 @@ export async function registerRoutes(
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
 
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
 
       const participant = await storage.getParticipant(id);
       if (!participant) return res.status(404).json({ message: "Participant not found" });
 
       if (user?.role !== "owner") {
-        const myParticipant = email ? await storage.getParticipantByEmail(email) : undefined;
+        const myParticipant = user?.email ? await storage.getParticipantByEmail(user.email) : undefined;
         if (!myParticipant || myParticipant.id !== id) {
           return res.status(403).json({ message: "Access denied" });
         }
@@ -178,11 +244,11 @@ export async function registerRoutes(
     try {
       const data = insertParticipantSchema.parse(req.body);
 
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
 
       if (user?.role !== "owner") {
-        if (data.email !== email) {
+        if (data.email !== user?.email) {
           return res.status(403).json({ message: "You can only register yourself" });
         }
         if (!data.challengeId) {
@@ -193,8 +259,7 @@ export async function registerRoutes(
           return res.status(400).json({ message: "Invalid challenge. Please check your access code." });
         }
       } else {
-        const userId = req.user.claims.sub;
-        const ownerChallenge = await storage.getChallengeByOwner(userId);
+        const ownerChallenge = await storage.getChallengeForCoach(userId);
         if (ownerChallenge && !data.challengeId) {
           data.challengeId = ownerChallenge.id;
         }
@@ -216,14 +281,19 @@ export async function registerRoutes(
 
   app.get("/api/checkins", isAuthenticated, async (req: any, res) => {
     try {
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
 
       if (user?.role === "owner") {
-        const checkins = await storage.getCheckins();
-        res.json(checkins);
+        const challenge = await storage.getChallengeForCoach(userId);
+        if (challenge) {
+          const checkins = await storage.getCheckinsByChallengeId(challenge.id);
+          res.json(checkins);
+        } else {
+          res.json([]);
+        }
       } else {
-        const participant = email ? await storage.getParticipantByEmail(email) : undefined;
+        const participant = user?.email ? await storage.getParticipantByEmail(user.email) : undefined;
         if (participant) {
           const checkins = await storage.getCheckinsByParticipant(participant.id);
           res.json(checkins);
@@ -241,11 +311,11 @@ export async function registerRoutes(
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
 
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
 
       if (user?.role !== "owner") {
-        const myParticipant = email ? await storage.getParticipantByEmail(email) : undefined;
+        const myParticipant = user?.email ? await storage.getParticipantByEmail(user.email) : undefined;
         if (!myParticipant || myParticipant.id !== id) {
           return res.status(403).json({ message: "Access denied" });
         }
@@ -262,11 +332,11 @@ export async function registerRoutes(
     try {
       const data = insertWeeklyCheckinSchema.parse(req.body);
 
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
 
       if (user?.role !== "owner") {
-        const myParticipant = email ? await storage.getParticipantByEmail(email) : undefined;
+        const myParticipant = user?.email ? await storage.getParticipantByEmail(user.email) : undefined;
         if (!myParticipant || myParticipant.id !== data.participantId) {
           return res.status(403).json({ message: "You can only submit check-ins for yourself" });
         }
@@ -284,15 +354,14 @@ export async function registerRoutes(
 
   app.get("/api/attention-needed", isAuthenticated, async (req: any, res) => {
     try {
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
 
       if (user?.role !== "owner") {
         return res.json([]);
       }
 
-      const userId = req.user.claims.sub;
-      const challenge = await storage.getChallengeByOwner(userId);
+      const challenge = await storage.getChallengeForCoach(userId);
       const members = await storage.getAttentionNeeded(challenge?.id);
       res.json(members);
     } catch (error) {
@@ -302,15 +371,16 @@ export async function registerRoutes(
 
   app.get("/api/progress", isAuthenticated, async (req: any, res) => {
     try {
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
-      const userId = req.user.claims.sub;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
 
-      const challenge = user?.role === "owner" ? await storage.getChallengeByOwner(userId) : undefined;
+      const challenge = user?.role === "owner" ? await storage.getChallengeForCoach(userId) : undefined;
       const allParticipants = challenge
         ? await storage.getParticipantsByChallengeId(challenge.id)
-        : await storage.getParticipants();
-      const allCheckins = await storage.getCheckins();
+        : [];
+      const allCheckins = challenge
+        ? await storage.getCheckinsByChallengeId(challenge.id)
+        : [];
 
       let makingProgress = 0;
       let totalWithCheckins = 0;
@@ -360,13 +430,12 @@ export async function registerRoutes(
 
   app.get("/api/messages/threads", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
       if (user?.role !== "owner") {
         return res.status(403).json({ message: "Only coaches can view all threads" });
       }
-      const challenge = await storage.getChallengeByOwner(userId);
+      const challenge = await storage.getChallengeForCoach(userId);
       if (!challenge) {
         return res.status(404).json({ message: "No challenge found" });
       }
@@ -382,11 +451,11 @@ export async function registerRoutes(
       const participantId = parseInt(req.params.participantId);
       if (isNaN(participantId)) return res.status(400).json({ message: "Invalid participant ID" });
 
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
 
       if (user?.role !== "owner") {
-        const myParticipant = email ? await storage.getParticipantByEmail(email) : undefined;
+        const myParticipant = user?.email ? await storage.getParticipantByEmail(user.email) : undefined;
         if (!myParticipant || myParticipant.id !== participantId) {
           return res.status(403).json({ message: "Access denied" });
         }
@@ -401,9 +470,8 @@ export async function registerRoutes(
 
   app.post("/api/messages", isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
       const isCoach = user?.role === "owner";
 
       const { participantId, body } = req.body;
@@ -412,7 +480,7 @@ export async function registerRoutes(
       }
 
       if (!isCoach) {
-        const myParticipant = email ? await storage.getParticipantByEmail(email) : undefined;
+        const myParticipant = user?.email ? await storage.getParticipantByEmail(user.email) : undefined;
         if (!myParticipant || myParticipant.id !== participantId) {
           return res.status(403).json({ message: "You can only send messages for yourself" });
         }
@@ -436,8 +504,8 @@ export async function registerRoutes(
       const participantId = parseInt(req.params.participantId);
       if (isNaN(participantId)) return res.status(400).json({ message: "Invalid ID" });
 
-      const email = req.user.claims.email;
-      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.session.userId;
+      const user = await storage.getUser(userId);
       const isCoach = user?.role === "owner";
 
       await storage.markMessagesRead(participantId, isCoach ? 0 : 1);
