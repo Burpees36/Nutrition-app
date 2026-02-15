@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Users, ClipboardCheck, TrendingDown, Activity, Scale, Heart, Moon, Zap, AlertTriangle } from "lucide-react";
+import { Users, ClipboardCheck, TrendingDown, Activity, TrendingUp, AlertTriangle } from "lucide-react";
 import { Link } from "wouter";
+import { useMe } from "@/hooks/use-me";
 import {
   BarChart,
   Bar,
@@ -95,7 +96,16 @@ function LoadingSkeleton() {
   );
 }
 
+interface ProgressData {
+  makingProgress: number;
+  totalWithCheckins: number;
+  totalParticipants: number;
+  percentage: number;
+}
+
 export default function Dashboard() {
+  const { isOwner, participantId } = useMe();
+
   const { data: participants, isLoading: loadingParticipants } = useQuery<Participant[]>({
     queryKey: ["/api/participants"],
   });
@@ -108,26 +118,156 @@ export default function Dashboard() {
     (Participant & { reason: string; lastCheckinWeek: number | null; trend: string })[]
   >({
     queryKey: ["/api/attention-needed"],
+    enabled: isOwner,
+  });
+
+  const { data: progress } = useQuery<ProgressData>({
+    queryKey: ["/api/progress"],
+    enabled: isOwner,
   });
 
   if (loadingParticipants || loadingCheckins) {
     return <LoadingSkeleton />;
   }
 
-  const totalParticipants = participants?.length || 0;
-  const totalCheckins = checkins?.length || 0;
-  const currentWeek = Math.max(...(checkins?.map((c) => c.weekNumber) || [0]), 0);
-  const thisWeekCheckins = checkins?.filter((c) => c.weekNumber === currentWeek).length || 0;
+  const myParticipants = !isOwner && participantId
+    ? (participants || []).filter(p => p.id === participantId)
+    : participants || [];
+  const myCheckins = !isOwner && participantId
+    ? (checkins || []).filter(c => c.participantId === participantId)
+    : checkins || [];
+
+  const totalParticipants = myParticipants.length;
+  const totalCheckins = myCheckins.length;
+  const currentWeek = myCheckins.length > 0 ? Math.max(...myCheckins.map((c) => c.weekNumber)) : 0;
+  const thisWeekCheckins = myCheckins.filter((c) => c.weekNumber === currentWeek).length;
   const checkinRate = totalParticipants > 0
     ? Math.round((thisWeekCheckins / totalParticipants) * 100)
     : 0;
 
-  const goalData = getGoalDistribution(participants || []);
-  const ageData = getAgeDistribution(participants || []);
-  const weeklyTrends = getWeeklyTrends(checkins || []);
-  const adherenceData = getAdherenceDistribution(checkins || [], currentWeek);
-  const radarData = getBaselineRadar(participants || []);
-  const weightTrends = getWeightTrends(participants || [], checkins || []);
+  const goalData = getGoalDistribution(myParticipants);
+  const ageData = getAgeDistribution(myParticipants);
+  const weeklyTrends = getWeeklyTrends(myCheckins);
+  const adherenceData = getAdherenceDistribution(myCheckins, currentWeek);
+  const radarData = getBaselineRadar(myParticipants);
+  const weightTrends = getWeightTrends(myParticipants, myCheckins);
+
+  if (!isOwner) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold" data-testid="text-dashboard-title">My Progress</h1>
+          <p className="text-sm text-muted-foreground">
+            Your nutrition challenge overview
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <StatCard
+            title="My Check-Ins"
+            value={totalCheckins}
+            subtitle={currentWeek > 0 ? `Through Week ${currentWeek}` : "No check-ins yet"}
+            icon={ClipboardCheck}
+            testId="stat-my-checkins"
+          />
+          <StatCard
+            title="Current Week"
+            value={currentWeek || "—"}
+            subtitle={thisWeekCheckins > 0 ? "Check-in submitted" : "Not yet checked in"}
+            icon={Activity}
+            testId="stat-current-week"
+          />
+        </div>
+
+        {totalCheckins > 0 && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
+                <CardTitle className="text-sm font-medium">My Weekly Trends</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={weeklyTrends}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                      <XAxis dataKey="week" tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }} />
+                      <YAxis domain={[0, 10]} tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }} />
+                      <Tooltip
+                        contentStyle={{
+                          borderRadius: "6px",
+                          border: "1px solid hsl(var(--border))",
+                          background: "hsl(var(--card))",
+                          color: "hsl(var(--card-foreground))",
+                        }}
+                      />
+                      <Legend />
+                      <Line type="monotone" dataKey="energy" stroke={CHART_COLORS[0]} strokeWidth={2} dot={{ r: 4 }} name="Energy" />
+                      <Line type="monotone" dataKey="sleep" stroke={CHART_COLORS[1]} strokeWidth={2} dot={{ r: 4 }} name="Sleep" />
+                      <Line type="monotone" dataKey="stress" stroke={CHART_COLORS[2]} strokeWidth={2} dot={{ r: 4 }} name="Stress" />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
+                <CardTitle className="text-sm font-medium">My Weight</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={weightTrends}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                      <XAxis dataKey="week" tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }} />
+                      <YAxis
+                        domain={["dataMin - 5", "dataMax + 5"]}
+                        tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          borderRadius: "6px",
+                          border: "1px solid hsl(var(--border))",
+                          background: "hsl(var(--card))",
+                          color: "hsl(var(--card-foreground))",
+                        }}
+                        formatter={(value: number) => [`${value.toFixed(1)} lbs`, "Weight"]}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="weight"
+                        stroke={CHART_COLORS[0]}
+                        strokeWidth={2}
+                        dot={{ r: 5, fill: CHART_COLORS[0] }}
+                        name="Weight"
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {totalCheckins === 0 && (
+          <Card>
+            <CardContent className="flex flex-col items-center justify-center py-12">
+              <Activity className="h-10 w-10 text-muted-foreground mb-3" />
+              <p className="text-sm font-medium">No check-ins yet</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Submit your first weekly check-in to start tracking your progress
+              </p>
+              <Link href="/checkin">
+                <Badge variant="outline" className="mt-4 cursor-pointer">
+                  Submit Check-In
+                </Badge>
+              </Link>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -154,11 +294,11 @@ export default function Dashboard() {
           testId="stat-checkin-rate"
         />
         <StatCard
-          title="Total Check-Ins"
-          value={totalCheckins}
-          subtitle="All weeks combined"
-          icon={Activity}
-          testId="stat-total-checkins"
+          title="Making Progress"
+          value={`${progress?.percentage || 0}%`}
+          subtitle={`${progress?.makingProgress || 0} of ${progress?.totalWithCheckins || 0} members`}
+          icon={TrendingUp}
+          testId="stat-making-progress"
         />
         <StatCard
           title="Need Attention"
@@ -181,9 +321,9 @@ export default function Dashboard() {
                   <Pie
                     data={goalData}
                     cx="50%"
-                    cy="50%"
-                    innerRadius={50}
-                    outerRadius={90}
+                    cy="45%"
+                    innerRadius={40}
+                    outerRadius={70}
                     paddingAngle={3}
                     dataKey="value"
                     nameKey="name"
@@ -200,7 +340,10 @@ export default function Dashboard() {
                       color: "hsl(var(--card-foreground))",
                     }}
                   />
-                  <Legend />
+                  <Legend
+                    wrapperStyle={{ fontSize: "11px", lineHeight: "16px" }}
+                    iconSize={8}
+                  />
                 </PieChart>
               </ResponsiveContainer>
             </div>
