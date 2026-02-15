@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertParticipantSchema, insertWeeklyCheckinSchema, insertMessageSchema } from "@shared/schema";
+import { insertParticipantSchema, insertWeeklyCheckinSchema, insertMessageSchema, insertChallengeSchema } from "@shared/schema";
 import { ZodError } from "zod";
 import { isAuthenticated } from "./replit_integrations/auth";
 
@@ -15,6 +15,11 @@ export async function registerRoutes(
       const email = req.user.claims.email;
       const user = await storage.getUserByEmail(email);
       const participant = email ? await storage.getParticipantByEmail(email) : undefined;
+      const challenge = user?.role === "owner"
+        ? await storage.getChallengeByOwner(userId)
+        : participant?.challengeId
+          ? await storage.getChallenge(participant.challengeId)
+          : undefined;
 
       res.json({
         userId,
@@ -24,15 +29,81 @@ export async function registerRoutes(
         profileImageUrl: req.user.claims.profile_image_url,
         role: user?.role || "member",
         participantId: participant?.id || null,
+        challengeId: challenge?.id || null,
+        challengeName: challenge?.name || null,
+        durationWeeks: challenge?.durationWeeks || null,
+        accessCode: user?.role === "owner" ? challenge?.accessCode || null : null,
       });
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch user info" });
     }
   });
 
+  app.post("/api/challenges", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const email = req.user.claims.email;
+      const user = email ? await storage.getUserByEmail(email) : undefined;
+
+      if (user?.role !== "owner") {
+        return res.status(403).json({ message: "Only coaches can create challenges" });
+      }
+
+      const existing = await storage.getChallengeByOwner(userId);
+      if (existing) {
+        return res.status(409).json({ message: "You already have a challenge. Edit it instead." });
+      }
+
+      const { name, durationWeeks } = req.body;
+      if (!name?.trim()) {
+        return res.status(400).json({ message: "Challenge name is required" });
+      }
+      const weeks = parseInt(durationWeeks);
+      if (isNaN(weeks) || weeks < 1 || weeks > 52) {
+        return res.status(400).json({ message: "Duration must be between 1 and 52 weeks" });
+      }
+
+      const challenge = await storage.createChallenge({
+        ownerUserId: userId,
+        name: name.trim(),
+        accessCode: "",
+        durationWeeks: weeks,
+      });
+
+      res.status(201).json(challenge);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to create challenge" });
+    }
+  });
+
+  app.get("/api/challenges/mine", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const challenge = await storage.getChallengeByOwner(userId);
+      if (!challenge) {
+        return res.status(404).json({ message: "No challenge found" });
+      }
+      res.json(challenge);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch challenge" });
+    }
+  });
+
+  app.get("/api/challenges/lookup/:code", isAuthenticated, async (req: any, res) => {
+    try {
+      const code = req.params.code;
+      const challenge = await storage.getChallengeByAccessCode(code);
+      if (!challenge) {
+        return res.status(404).json({ message: "Invalid access code" });
+      }
+      res.json({ id: challenge.id, name: challenge.name, durationWeeks: challenge.durationWeeks });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to look up challenge" });
+    }
+  });
+
   app.post("/api/set-role", isAuthenticated, async (req: any, res) => {
     try {
-      const callerUserId = req.user.claims.sub;
       const callerEmail = req.user.claims.email;
       const callerUser = callerEmail ? await storage.getUserByEmail(callerEmail) : undefined;
 
@@ -58,8 +129,14 @@ export async function registerRoutes(
       const user = email ? await storage.getUserByEmail(email) : undefined;
 
       if (user?.role === "owner") {
-        const allParticipants = await storage.getParticipants();
-        res.json(allParticipants);
+        const userId = req.user.claims.sub;
+        const challenge = await storage.getChallengeByOwner(userId);
+        if (challenge) {
+          const pts = await storage.getParticipantsByChallengeId(challenge.id);
+          res.json(pts);
+        } else {
+          res.json([]);
+        }
       } else {
         const participant = email ? await storage.getParticipantByEmail(email) : undefined;
         if (participant) {
@@ -100,6 +177,29 @@ export async function registerRoutes(
   app.post("/api/participants", isAuthenticated, async (req: any, res) => {
     try {
       const data = insertParticipantSchema.parse(req.body);
+
+      const email = req.user.claims.email;
+      const user = email ? await storage.getUserByEmail(email) : undefined;
+
+      if (user?.role !== "owner") {
+        if (data.email !== email) {
+          return res.status(403).json({ message: "You can only register yourself" });
+        }
+        if (!data.challengeId) {
+          return res.status(400).json({ message: "Access code is required to join a challenge" });
+        }
+        const challenge = await storage.getChallenge(data.challengeId);
+        if (!challenge) {
+          return res.status(400).json({ message: "Invalid challenge. Please check your access code." });
+        }
+      } else {
+        const userId = req.user.claims.sub;
+        const ownerChallenge = await storage.getChallengeByOwner(userId);
+        if (ownerChallenge && !data.challengeId) {
+          data.challengeId = ownerChallenge.id;
+        }
+      }
+
       const participant = await storage.createParticipant(data);
       res.status(201).json(participant);
     } catch (error) {
@@ -191,7 +291,9 @@ export async function registerRoutes(
         return res.json([]);
       }
 
-      const members = await storage.getAttentionNeeded();
+      const userId = req.user.claims.sub;
+      const challenge = await storage.getChallengeByOwner(userId);
+      const members = await storage.getAttentionNeeded(challenge?.id);
       res.json(members);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch attention-needed members" });
@@ -200,7 +302,14 @@ export async function registerRoutes(
 
   app.get("/api/progress", isAuthenticated, async (req: any, res) => {
     try {
-      const allParticipants = await storage.getParticipants();
+      const email = req.user.claims.email;
+      const user = email ? await storage.getUserByEmail(email) : undefined;
+      const userId = req.user.claims.sub;
+
+      const challenge = user?.role === "owner" ? await storage.getChallengeByOwner(userId) : undefined;
+      const allParticipants = challenge
+        ? await storage.getParticipantsByChallengeId(challenge.id)
+        : await storage.getParticipants();
       const allCheckins = await storage.getCheckins();
 
       let makingProgress = 0;

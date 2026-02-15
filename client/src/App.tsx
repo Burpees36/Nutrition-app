@@ -19,6 +19,8 @@ import Register from "@/pages/register";
 import Checkin from "@/pages/checkin";
 import Landing from "@/pages/landing";
 import MyMessages from "@/pages/my-messages";
+import CreateChallenge from "@/pages/create-challenge";
+import Intake from "@/pages/intake";
 
 function CoachRouter() {
   return (
@@ -46,7 +48,39 @@ function MemberRouter() {
 }
 
 function AuthenticatedApp() {
-  const { me, isOwner } = useMe();
+  const { me, isOwner, hasChallenge, hasParticipant } = useMe();
+
+  if (isOwner && !hasChallenge) {
+    return (
+      <div className="min-h-screen bg-background">
+        <header className="flex items-center justify-end gap-2 p-3 border-b">
+          <ThemeToggle />
+          <a href="/api/logout">
+            <Button size="icon" variant="ghost" data-testid="button-logout">
+              <LogOut className="h-4 w-4" />
+            </Button>
+          </a>
+        </header>
+        <CreateChallenge />
+      </div>
+    );
+  }
+
+  if (!isOwner && !hasParticipant) {
+    return (
+      <div className="min-h-screen bg-background">
+        <header className="flex items-center justify-end gap-2 p-3 border-b">
+          <ThemeToggle />
+          <a href="/api/logout">
+            <Button size="icon" variant="ghost" data-testid="button-logout">
+              <LogOut className="h-4 w-4" />
+            </Button>
+          </a>
+        </header>
+        <Intake />
+      </div>
+    );
+  }
 
   const style = {
     "--sidebar-width": "16rem",

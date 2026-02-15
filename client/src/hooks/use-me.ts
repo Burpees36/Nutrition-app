@@ -8,6 +8,10 @@ export interface MeData {
   profileImageUrl: string | null;
   role: string;
   participantId: number | null;
+  challengeId: number | null;
+  challengeName: string | null;
+  durationWeeks: number | null;
+  accessCode: string | null;
 }
 
 async function fetchMe(): Promise<MeData | null> {
@@ -32,5 +36,10 @@ export function useMe() {
     isOwner: me?.role === "owner",
     isMember: me?.role === "member",
     participantId: me?.participantId,
+    challengeId: me?.challengeId,
+    durationWeeks: me?.durationWeeks,
+    accessCode: me?.accessCode,
+    hasChallenge: !!me?.challengeId,
+    hasParticipant: !!me?.participantId,
   };
 }

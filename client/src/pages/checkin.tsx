@@ -32,23 +32,25 @@ import { ClipboardCheck, Loader2 } from "lucide-react";
 import { z } from "zod";
 import { useEffect } from "react";
 
-const formSchema = insertWeeklyCheckinSchema.extend({
-  participantId: z.coerce.number().min(1, "Select a participant"),
-  weekNumber: z.coerce.number().min(1).max(4),
-  nutritionDescription: z.string().min(5, "Please describe your nutrition this week"),
-  winsAndStruggles: z.string().min(5, "Please share at least one win and one struggle"),
-  coachQuestions: z.string().min(1, "Let us know how we can help"),
-  bodyweight: z.coerce.number().min(50).max(500),
-  restingHr: z.coerce.number().min(30).max(200).nullable(),
-  energy: z.coerce.number().min(1).max(10),
-  sleepQuality: z.coerce.number().min(1).max(10),
-  stress: z.coerce.number().min(1).max(10),
-});
-
 export default function Checkin() {
   const { toast } = useToast();
   const [, navigate] = useLocation();
-  const { isOwner, participantId: myParticipantId } = useMe();
+  const { isOwner, participantId: myParticipantId, durationWeeks } = useMe();
+
+  const totalWeeks = durationWeeks || 4;
+
+  const formSchema = insertWeeklyCheckinSchema.extend({
+    participantId: z.coerce.number().min(1, "Select a participant"),
+    weekNumber: z.coerce.number().min(1).max(totalWeeks),
+    nutritionDescription: z.string().min(5, "Please describe your nutrition this week"),
+    winsAndStruggles: z.string().min(5, "Please share at least one win and one struggle"),
+    coachQuestions: z.string().min(1, "Let us know how we can help"),
+    bodyweight: z.coerce.number().min(50).max(500),
+    restingHr: z.coerce.number().min(30).max(200).nullable(),
+    energy: z.coerce.number().min(1).max(10),
+    sleepQuality: z.coerce.number().min(1).max(10),
+    stress: z.coerce.number().min(1).max(10),
+  });
 
   const { data: participants, isLoading } = useQuery<Participant[]>({
     queryKey: ["/api/participants"],
@@ -58,7 +60,7 @@ export default function Checkin() {
   const form = useForm<InsertWeeklyCheckin>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      participantId: 0,
+      participantId: myParticipantId || 0,
       weekNumber: 1,
       nutritionDescription: "",
       winsAndStruggles: "",
@@ -101,7 +103,22 @@ export default function Checkin() {
     },
   });
 
-  if (isLoading) {
+  const onSubmit = (data: InsertWeeklyCheckin) => {
+    mutation.mutate(data);
+  };
+
+  const onInvalid = (errors: any) => {
+    const firstError = Object.values(errors)[0] as any;
+    if (firstError?.message) {
+      toast({
+        title: "Missing Fields",
+        description: firstError.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  if (isLoading && isOwner) {
     return (
       <div className="max-w-2xl mx-auto space-y-6">
         <Skeleton className="h-8 w-48" />
@@ -123,7 +140,7 @@ export default function Checkin() {
 
       <Form {...form}>
         <form
-          onSubmit={form.handleSubmit((data) => mutation.mutate(data))}
+          onSubmit={form.handleSubmit(onSubmit, onInvalid)}
           className="space-y-6"
         >
           <Card>
@@ -179,10 +196,11 @@ export default function Checkin() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="1">Week 1</SelectItem>
-                          <SelectItem value="2">Week 2</SelectItem>
-                          <SelectItem value="3">Week 3</SelectItem>
-                          <SelectItem value="4">Week 4</SelectItem>
+                          {Array.from({ length: totalWeeks }, (_, i) => i + 1).map((w) => (
+                            <SelectItem key={w} value={String(w)}>
+                              Week {w}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <FormMessage />

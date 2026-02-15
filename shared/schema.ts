@@ -4,8 +4,18 @@ import { pgTable, text, varchar, integer, real, timestamp, serial } from "drizzl
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+export const challenges = pgTable("challenges", {
+  id: serial("id").primaryKey(),
+  ownerUserId: varchar("owner_user_id").notNull(),
+  name: text("name").notNull(),
+  accessCode: varchar("access_code").notNull().unique(),
+  durationWeeks: integer("duration_weeks").notNull().default(4),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const participants = pgTable("participants", {
   id: serial("id").primaryKey(),
+  challengeId: integer("challenge_id").references(() => challenges.id),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   ageRange: text("age_range").notNull(),
@@ -45,16 +55,6 @@ export const weeklyCheckins = pgTable("weekly_checkins", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const insertParticipantSchema = createInsertSchema(participants).omit({
-  id: true,
-  createdAt: true,
-});
-
-export const insertWeeklyCheckinSchema = createInsertSchema(weeklyCheckins).omit({
-  id: true,
-  createdAt: true,
-});
-
 export const messages = pgTable("messages", {
   id: serial("id").primaryKey(),
   senderUserId: varchar("sender_user_id").notNull(),
@@ -65,11 +65,28 @@ export const messages = pgTable("messages", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const insertChallengeSchema = createInsertSchema(challenges).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertParticipantSchema = createInsertSchema(participants).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertWeeklyCheckinSchema = createInsertSchema(weeklyCheckins).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertMessageSchema = createInsertSchema(messages).omit({
   id: true,
   createdAt: true,
 });
 
+export type Challenge = typeof challenges.$inferSelect;
+export type InsertChallenge = z.infer<typeof insertChallengeSchema>;
 export type InsertParticipant = z.infer<typeof insertParticipantSchema>;
 export type Participant = typeof participants.$inferSelect;
 export type InsertWeeklyCheckin = z.infer<typeof insertWeeklyCheckinSchema>;

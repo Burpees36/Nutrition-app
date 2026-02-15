@@ -1,5 +1,7 @@
-import { LayoutDashboard, Users, UserPlus, ClipboardCheck, MessageCircle, Activity } from "lucide-react";
+import { LayoutDashboard, Users, UserPlus, ClipboardCheck, MessageCircle, Activity, Copy, Check, Key } from "lucide-react";
 import { useLocation, Link } from "wouter";
+import { useMe } from "@/hooks/use-me";
+import { useState } from "react";
 import {
   Sidebar,
   SidebarContent,
@@ -10,6 +12,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarHeader,
+  SidebarFooter,
 } from "@/components/ui/sidebar";
 
 const coachNavItems = [
@@ -42,8 +45,18 @@ interface AppSidebarProps {
 
 export function AppSidebar({ isOwner, participantId }: AppSidebarProps) {
   const [location] = useLocation();
+  const { accessCode, me } = useMe();
+  const [copied, setCopied] = useState(false);
 
   const navItems = isOwner ? coachNavItems : getMemberNavItems(participantId);
+
+  const handleCopy = () => {
+    if (accessCode) {
+      navigator.clipboard.writeText(accessCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
 
   return (
     <Sidebar>
@@ -53,7 +66,9 @@ export function AppSidebar({ isOwner, participantId }: AppSidebarProps) {
             <Activity className="h-4 w-4 text-primary-foreground" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold leading-tight" data-testid="text-app-title">Nutrition Challenge</h2>
+            <h2 className="text-sm font-semibold leading-tight" data-testid="text-app-title">
+              {me?.challengeName || "Nutrition Challenge"}
+            </h2>
             <p className="text-xs text-muted-foreground">
               {isOwner ? "Coach Dashboard" : "Member Portal"}
             </p>
@@ -89,6 +104,28 @@ export function AppSidebar({ isOwner, participantId }: AppSidebarProps) {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      {isOwner && accessCode && (
+        <SidebarFooter className="p-4">
+          <div className="rounded-md bg-muted p-3">
+            <div className="flex items-center gap-2 mb-1">
+              <Key className="h-3 w-3 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground">Access Code</span>
+            </div>
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-mono text-sm font-bold tracking-wider" data-testid="text-sidebar-code">
+                {accessCode}
+              </span>
+              <button
+                onClick={handleCopy}
+                className="p-1 rounded hover-elevate"
+                data-testid="button-copy-sidebar-code"
+              >
+                {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3 text-muted-foreground" />}
+              </button>
+            </div>
+          </div>
+        </SidebarFooter>
+      )}
     </Sidebar>
   );
 }
